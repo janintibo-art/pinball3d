@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Pinball 3D</title>
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#000; touch-action:none;
+               -webkit-user-select:none; user-select:none; width:100%; height:100%; }
+  #c { display:block; width:100%; height:100%; }
+  #hud { position:fixed; top:8px; left:0; right:0; display:flex; justify-content:space-between;
+         padding:0 14px; color:#ffd75e; font-family:'Courier New',monospace; font-weight:bold;
+         font-size:20px; text-shadow:0 0 8px #ff8800, 0 2px 2px #000; pointer-events:none; z-index:5; }
+  #themeBtn { position:fixed; top:44px; right:10px; z-index:6; background:rgba(20,20,40,.75);
+              color:#9fd8ff; border:1px solid #4a7dbf; border-radius:8px; padding:8px 12px;
+              font-family:monospace; font-size:14px; }
+  #msg { position:fixed; top:40%; width:100%; text-align:center; color:#fff; z-index:5;
+         font-family:'Courier New',monospace; font-size:26px; font-weight:bold;
+         text-shadow:0 0 12px #00baff, 0 2px 3px #000; pointer-events:none; }
+  #loading { position:fixed; inset:0; background:#05060f; color:#9fd8ff; z-index:20;
+             display:flex; align-items:center; justify-content:center; flex-direction:column;
+             font-family:monospace; font-size:18px; }
+</style>
+</head>
+<body>
+<div id="loading">Chargement du flipper...<br><span id="loadpct"></span></div>
+<div id="hud"><span id="score">SCORE 0</span><span id="balls">BILLES 3</span></div>
+<button id="themeBtn">Theme &#9658;</button>
+<div id="msg"></div>
+<canvas id="c"></canvas>
+<script src="libs/three.min.js"></script>
+<script src="libs/GLTFLoader.js"></script>
+<script src="libs/cannon.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
