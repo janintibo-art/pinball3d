@@ -15,16 +15,7 @@ var BALL_R = 0.16;
 var GRAVITY = 9.82;
 
 var THEMES = [
-  { nom: 'Cosmos',    fichier: 'assets/themes/cosmos.png',    couleur: 0x3a2a7a },
-  { nom: 'Pirate',    fichier: 'assets/themes/pirate.png',    couleur: 0x2a6a7a },
-  { nom: 'Egypte',    fichier: 'assets/themes/egypte.png',    couleur: 0xc09040 },
-  { nom: 'Jungle',    fichier: 'assets/themes/jungle.png',    couleur: 0x3f7a35 },
-  { nom: 'Enfer',     fichier: 'assets/themes/enfer.png',     couleur: 0xff4400 },
-  { nom: 'Steampunk', fichier: 'assets/themes/steampunk.png', couleur: 0xb08040 },
-  { nom: 'Glace',     fichier: 'assets/themes/glace.png',     couleur: 0x4488ff },
-  { nom: 'Medieval',  fichier: 'assets/themes/medieval.png',  couleur: 0x8877cc },
-  { nom: 'Neon',      fichier: 'assets/themes/neon.png',      couleur: 0xff44cc },
-  { nom: 'Espace',    fichier: 'assets/themes/espace.png',    couleur: 0x9944ff }
+  { nom: 'Cosmos', fichier: 'assets/themes/cosmos.png', couleur: 0x3a2a7a }
 ];
 var themeIndex = 0;
 
@@ -114,6 +105,7 @@ function init() {
   // Entrées tactiles + clavier (pour test navigateur)
   ecouterEntrees();
   var btn = document.getElementById('themeBtn');
+  if (THEMES.length < 2) btn.style.display = 'none';
   var dernierTheme = 0;
   function themeSuivant() {
     var maintenant = Date.now();
@@ -305,10 +297,7 @@ function chargerTheme(idx) {
   }, undefined, function () {
     message('Texture introuvable : ' + t.nom, 1800);
   });
-  bumperMeshes.forEach(function (b) {
-    b.userData.dome.material.color.setHex(t.couleur);
-    b.userData.dome.material.emissive.setHex(t.couleur);
-  });
+  // (les bumpers gardent leurs couleurs d'illustration, plus de teinte a appliquer)
   document.getElementById('themeBtn').textContent = 'Theme : ' + t.nom + ' \u25B6';
 }
 
