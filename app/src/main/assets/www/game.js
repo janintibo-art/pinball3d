@@ -44,6 +44,8 @@ function matSprite(fichier, opts) {
   return m;
 }
 var plungerMesh, plungerBaseY, etoileMesh, haloMesh, trouPos = { x: -1.9, z: -4.2 };
+var enLancement = false;
+var LANE_X = TABLE_W / 2 - 0.31;   // centre du couloir de lancement
 
 function cadrerCamera() {
   // Recule la caméra en fonction du format de l'écran pour voir toute la table
@@ -207,7 +209,7 @@ function construireTableVisuelle() {
 
   // Couloir du lanceur (mur intérieur droit)
   var murLanceur = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 8.6), bois);
-  murLanceur.position.set(TABLE_W / 2 - 0.62, 0.17, TABLE_L / 2 - 4.3 - 0.6);
+  murLanceur.position.set(TABLE_W / 2 - 0.72, 0.17, TABLE_L / 2 - 4.3 - 0.6);
   tableGroup.add(murLanceur);
 
   // Slingshots : triangles illustres poses a plat au-dessus des flippers
@@ -386,10 +388,12 @@ function construirePhysique() {
   ajouterBoite(-TABLE_W / 2 - 0.125, 0.25, 0, 0.25, 0.5, TABLE_L + 0.5, matTable);        // gauche
   ajouterBoite(TABLE_W / 2 + 0.125, 0.25, 0, 0.25, 0.5, TABLE_L + 0.5, matTable);         // droite
   // Mur intérieur du couloir de lancement
-  ajouterBoite(TABLE_W / 2 - 0.62, 0.17, TABLE_L / 2 - 4.9, 0.08, 0.35, 8.6, matTable);
+  ajouterBoite(TABLE_W / 2 - 0.72, 0.17, TABLE_L / 2 - 4.9, 0.08, 0.35, 8.6, matTable);
   // Déflecteur en haut du couloir pour renvoyer la bille sur le plateau
   var defl = ajouterBoite(TABLE_W / 2 - 0.35, 0.2, -TABLE_L / 2 + 0.7, 0.1, 0.4, 1.4, matTable);
   defl.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.PI / 4);
+  // Butee en bas du couloir : la bille repose dessus au lieu de glisser hors de la table
+  ajouterBoite(TABLE_W / 2 - 0.35, 0.2, TABLE_L / 2 - 0.1, 0.6, 0.4, 0.14, matTable);
 
   // Couloirs inclinés au-dessus des flippers (guides)
   var gG = ajouterBoite(-1.85, 0.15, 3.15, 1.6, 0.3, 0.12, matTable);
@@ -543,10 +547,11 @@ function ecouterEntrees() {
 
 function lancerBille() {
   if (!pretALancer) return;
-  var force = 9 + chargeLanceur * 8;
+  var force = 14 + chargeLanceur * 9;
   ballBody.velocity.set(0, 0, -force);
   pretALancer = false;
   enJeu = true;
+  enLancement = true;
   chargeLanceur = 0;
 }
 
@@ -564,10 +569,29 @@ function animer() {
   majFlipper(flipG, flipGCible, dt);
   majFlipper(flipD, flipDCible, dt);
 
+  // Guidage sur rail dans le couloir de lancement
+  if (enLancement) {
+    ballBody.position.x = LANE_X;
+    ballBody.velocity.x = 0;
+    if (ballBody.position.z < -3.9) enLancement = false;   // sortie du couloir
+  }
+
   world.step(1 / 120, dt, 4);
 
+  // Si la bille retombe dans le couloir pendant la partie, elle se repose
+  // sur le lanceur : on repasse en mode "pret a tirer" sans perdre de bille
+  if (enJeu && !enLancement && ballBody.position.x > TABLE_W / 2 - 0.68 &&
+      ballBody.position.z > 4.3 && Math.abs(ballBody.velocity.z) < 0.6) {
+    ballBody.position.set(LANE_X, BALL_R + 0.02, TABLE_L / 2 - 0.5);
+    ballBody.velocity.set(0, 0, 0);
+    pretALancer = true;
+    enJeu = false;
+    message('Pret a relancer', 1200);
+  }
+
   // Bille perdue ?
-  if (enJeu && ballBody.position.z > TABLE_L / 2 + 0.6) {
+  if (enJeu && ballBody.position.z > TABLE_L / 2 + 0.6 &&
+      ballBody.position.x < TABLE_W / 2 - 0.68) {
     billes--;
     majHUD();
     if (billes <= 0) {
