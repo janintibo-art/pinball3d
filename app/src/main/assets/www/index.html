@@ -24,6 +24,18 @@
 </head>
 <body>
 <div id="loading">Chargement du flipper...<br><span id="loadpct"></span></div>
+<div id="erreur" style="display:none; position:fixed; inset:auto 0 0 0; background:#4a0d0d;
+     color:#ffd0d0; font-family:monospace; font-size:13px; padding:10px; z-index:30;
+     max-height:40%; overflow:auto;"></div>
+<script>
+  // Toute erreur s'affiche a l'ecran au lieu de bloquer silencieusement
+  window.onerror = function (msg, src, ligne) {
+    var e = document.getElementById('erreur');
+    e.style.display = 'block';
+    e.textContent += 'ERREUR : ' + msg + ' (' + (src || '').split('/').pop() + ':' + ligne + ')\n';
+    return false;
+  };
+</script>
 <div id="hud"><span id="score">SCORE 0</span><span id="balls">BILLES 3</span></div>
 <button id="themeBtn">Theme &#9658;</button>
 <div id="msg"></div>
@@ -31,6 +43,15 @@
 <script src="libs/three.min.js"></script>
 <script src="libs/GLTFLoader.js"></script>
 <script src="libs/cannon.min.js"></script>
+<script>
+  // Verifie que les librairies sont bien la avant de lancer le jeu
+  if (typeof THREE === 'undefined' || typeof CANNON === 'undefined') {
+    document.getElementById('loading').innerHTML =
+      'Librairies 3D manquantes dans l\'APK.<br>' +
+      'Le telechargement a echoue pendant le build GitHub.<br>' +
+      'Relancez le workflow (Actions &rarr; Re-run jobs).';
+  }
+</script>
 <script src="game.js"></script>
 </body>
 </html>

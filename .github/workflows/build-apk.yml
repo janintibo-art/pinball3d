@@ -23,12 +23,32 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Telecharger les librairies 3D (three.js + cannon.js + GLTFLoader)
+      - name: Telecharger les librairies 3D (avec CDN de secours et verification)
         run: |
           LIBS=app/src/main/assets/www/libs
-          curl -L -o $LIBS/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
-          curl -L -o $LIBS/cannon.min.js https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js
-          curl -L -o $LIBS/GLTFLoader.js https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js
+          telecharger () {
+            # $1 = fichier destination, $2 = motif de verification, puis liste d'URLs
+            DEST="$1"; MOTIF="$2"; shift 2
+            for URL in "$@"; do
+              echo "Essai : $URL"
+              if curl -fsSL --retry 3 -o "$LIBS/$DEST" "$URL" && grep -q "$MOTIF" "$LIBS/$DEST"; then
+                echo "OK : $DEST ($(stat -c%s $LIBS/$DEST) octets)"
+                return 0
+              fi
+            done
+            echo "ECHEC : impossible de recuperer $DEST" && exit 1
+          }
+          telecharger three.min.js "THREE" \
+            https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js \
+            https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js \
+            https://unpkg.com/three@0.128.0/build/three.min.js
+          telecharger cannon.min.js "CANNON" \
+            https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js \
+            https://cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js \
+            https://unpkg.com/cannon@0.6.2/build/cannon.min.js
+          telecharger GLTFLoader.js "GLTFLoader" \
+            https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js \
+            https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js
           ls -la $LIBS
 
       - name: Optimiser les assets (textures reduites, GLB lourd retire de l'APK)

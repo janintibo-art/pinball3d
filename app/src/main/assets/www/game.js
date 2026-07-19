@@ -15,6 +15,7 @@ var BALL_R = 0.16;
 var GRAVITY = 9.82;
 
 var THEMES = [
+  { nom: 'Cosmos',    fichier: 'assets/themes/cosmos.png',    couleur: 0x3a2a7a },
   { nom: 'Pirate',    fichier: 'assets/themes/pirate.png',    couleur: 0x2a6a7a },
   { nom: 'Egypte',    fichier: 'assets/themes/egypte.png',    couleur: 0xc09040 },
   { nom: 'Jungle',    fichier: 'assets/themes/jungle.png',    couleur: 0x3f7a35 },
@@ -42,9 +43,9 @@ var flipGCible = 0, flipDCible = 0;   // angle visé (0 = repos, 1 = activé)
 var horloge, glbCharge = false;
 var chargeurTex = new THREE.TextureLoader();
 function matSprite(fichier, opts) {
-  var m = new THREE.MeshBasicMaterial(Object.assign({
-    transparent: true, alphaTest: 0.05, side: THREE.DoubleSide
-  }, opts || {}));
+  var params = { transparent: true, alphaTest: 0.05, side: THREE.DoubleSide };
+  if (opts) for (var k in opts) params[k] = opts[k];
+  var m = new THREE.MeshBasicMaterial(params);
   chargeurTex.load(fichier, function (t) {
     t.anisotropy = 8; t.encoding = THREE.sRGBEncoding;
     m.map = t; m.needsUpdate = true;
@@ -169,11 +170,10 @@ function construireTableVisuelle() {
   ballMesh.castShadow = true;
   tableGroup.add(ballMesh);
 
-  // Flippers : sprites de la planche d'elements, poses a plat sur la table
-  var flipMat = matSprite('assets/sprites/flipper.png');
+  // Flippers : sprites gauche et droit distincts, poses a plat sur la table
   var flipGeo = new THREE.PlaneGeometry(1.35, 0.5);
-  flipGMesh = new THREE.Mesh(flipGeo, flipMat);
-  flipDMesh = new THREE.Mesh(flipGeo, flipMat);
+  flipGMesh = new THREE.Mesh(flipGeo, matSprite('assets/sprites/flipper_g.png'));
+  flipDMesh = new THREE.Mesh(flipGeo, matSprite('assets/sprites/flipper_d.png'));
   flipGMesh.rotation.order = 'YXZ'; flipDMesh.rotation.order = 'YXZ';
   tableGroup.add(flipGMesh); tableGroup.add(flipDMesh);
 
@@ -567,8 +567,8 @@ function animer() {
   // Synchroniser le rendu
   ballMesh.position.copy(ballBody.position);
   ballMesh.quaternion.copy(ballBody.quaternion);
-  synchroFlipperMesh(flipG, flipGMesh);
-  synchroFlipperMesh(flipD, flipDMesh);
+  synchroFlipperMesh(flipG, flipGMesh, false);
+  synchroFlipperMesh(flipD, flipDMesh, true);
 
   // Lanceur qui se comprime pendant la charge
   if (plungerMesh) {
@@ -613,11 +613,13 @@ function majFlipper(corps, cible, dt) {
   corps.angularVelocity.set(0, (na - a) / Math.max(dt, 1e-4), 0);
 }
 
-function synchroFlipperMesh(corps, mesh) {
+function synchroFlipperMesh(corps, mesh, droite) {
   var a = corps.userData.angle;
-  mesh.rotation.set(-Math.PI / 2, a, 0);   // ordre YXZ : lacet puis a plat
+  // Cote droit : le sprite est deja dessine pointant vers la gauche,
+  // on retire le demi-tour du corps physique pour garder l'image a l'endroit
+  var lacetSprite = droite ? a - Math.PI : a;
+  mesh.rotation.set(-Math.PI / 2, lacetSprite, 0);   // ordre YXZ
   mesh.position.set(corps.userData.pivotX, 0.06, corps.userData.pivotZ);
-  // Pivot a l'extremite : decale le sprite le long de sa direction
   var off = new THREE.Vector3(Math.cos(a) * 0.55, 0, -Math.sin(a) * 0.55);
   mesh.position.x += off.x;
   mesh.position.z += off.z;
