@@ -40,6 +40,18 @@ var world, ballBody, flipG, flipD, hingeG, hingeD;
 var flipGCible = 0, flipDCible = 0;   // angle visé (0 = repos, 1 = activé)
 
 var horloge, glbCharge = false;
+var chargeurTex = new THREE.TextureLoader();
+function matSprite(fichier, opts) {
+  var m = new THREE.MeshBasicMaterial(Object.assign({
+    transparent: true, alphaTest: 0.05, side: THREE.DoubleSide
+  }, opts || {}));
+  chargeurTex.load(fichier, function (t) {
+    t.anisotropy = 8; t.encoding = THREE.sRGBEncoding;
+    m.map = t; m.needsUpdate = true;
+  });
+  return m;
+}
+var plungerMesh, plungerBaseY, etoileMesh, trouPos = { x: -1.9, z: -4.2 };
 
 function cadrerCamera() {
   // Recule la caméra en fonction du format de l'écran pour voir toute la table
@@ -138,7 +150,7 @@ function construireTableVisuelle() {
   tableGroup.add(plateau);
 
   // Bords en bois
-  var bois = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.8 });
+  var bois = new THREE.MeshStandardMaterial({ color: 0x241812, roughness: 0.75, metalness: 0.15 });
   var h = 0.5, ep = 0.25;
   [[-TABLE_W / 2 - ep / 2, 0, TABLE_L], [TABLE_W / 2 + ep / 2, 0, TABLE_L]].forEach(function (p) {
     var m = new THREE.Mesh(new THREE.BoxGeometry(ep, h, TABLE_L + ep * 2), bois);
@@ -157,28 +169,28 @@ function construireTableVisuelle() {
   ballMesh.castShadow = true;
   tableGroup.add(ballMesh);
 
-  // Flippers
-  var flipMat = new THREE.MeshStandardMaterial({ color: 0xff4433, roughness: 0.35, metalness: 0.25,
-                                                  emissive: 0x551108, emissiveIntensity: 0.6 });
-  var flipGeo = new THREE.BoxGeometry(1.15, 0.2, 0.3);
-  flipGMesh = new THREE.Mesh(flipGeo, flipMat); flipGMesh.castShadow = true;
-  flipDMesh = new THREE.Mesh(flipGeo, flipMat); flipDMesh.castShadow = true;
+  // Flippers : sprites de la planche d'elements, poses a plat sur la table
+  var flipMat = matSprite('assets/sprites/flipper.png');
+  var flipGeo = new THREE.PlaneGeometry(1.35, 0.5);
+  flipGMesh = new THREE.Mesh(flipGeo, flipMat);
+  flipDMesh = new THREE.Mesh(flipGeo, flipMat);
+  flipGMesh.rotation.order = 'YXZ'; flipDMesh.rotation.order = 'YXZ';
   tableGroup.add(flipGMesh); tableGroup.add(flipDMesh);
 
-  // Bumpers (3)
+  // Bumpers : socle sombre + illustration ronde de la planche
   var positionsBumpers = [[-1.2, -2.6], [1.2, -2.6], [0, -3.6]];
+  var matBumperSprite = matSprite('assets/sprites/bumper.png');
   positionsBumpers.forEach(function (p) {
     var g = new THREE.Group();
-    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.22, 24),
-      new THREE.MeshStandardMaterial({ color: 0x222233, roughness: 0.5, metalness: 0.6 }));
-    base.position.y = 0.11;
-    var dome = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0xff3333, roughness: 0.2, metalness: 0.2,
-                                       emissive: 0x881111, emissiveIntensity: 0.8 }));
-    dome.position.y = 0.22;
-    g.add(base); g.add(dome);
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.47, 0.16, 24),
+      new THREE.MeshStandardMaterial({ color: 0x1a1a26, roughness: 0.5, metalness: 0.7 }));
+    base.position.y = 0.08;
+    var haut = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.9), matBumperSprite);
+    haut.rotation.x = -Math.PI / 2;
+    haut.position.y = 0.175;
+    g.add(base); g.add(haut);
     g.position.set(p[0], 0, p[1]);
-    g.userData.dome = dome;
+    g.userData.dome = haut;
     tableGroup.add(g);
     bumperMeshes.push(g);
   });
@@ -188,30 +200,66 @@ function construireTableVisuelle() {
   murLanceur.position.set(TABLE_W / 2 - 0.62, 0.17, TABLE_L / 2 - 4.3 - 0.6);
   tableGroup.add(murLanceur);
 
-  // Guides inclinés au-dessus des flippers (visuel = physique)
-  var matGuide = new THREE.MeshStandardMaterial({ color: 0xffaa33, roughness: 0.4, metalness: 0.4,
-                                                  emissive: 0x442200, emissiveIntensity: 0.5 });
-  var guideG = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.12), matGuide);
-  guideG.position.set(-1.85, 0.15, 3.15); guideG.rotation.y = -0.5; guideG.castShadow = true;
-  tableGroup.add(guideG);
-  var guideD = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.12), matGuide);
-  guideD.position.set(1.85, 0.15, 3.15); guideD.rotation.y = 0.5; guideD.castShadow = true;
-  tableGroup.add(guideD);
+  // Slingshots : triangles illustres poses a plat au-dessus des flippers
+  var slingG = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.35), matSprite('assets/sprites/slingshot_g.png'));
+  slingG.rotation.order = 'YXZ'; slingG.rotation.y = -0.5; slingG.rotation.x = -Math.PI / 2;
+  slingG.position.set(-1.85, 0.03, 3.05);
+  tableGroup.add(slingG);
+  var slingD = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.35), matSprite('assets/sprites/slingshot_d.png'));
+  slingD.rotation.order = 'YXZ'; slingD.rotation.y = 0.5; slingD.rotation.x = -Math.PI / 2;
+  slingD.position.set(1.85, 0.03, 3.05);
+  tableGroup.add(slingD);
   // Déflecteur en haut du couloir de lancement
   var defl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 1.4), bois);
   defl.position.set(TABLE_W / 2 - 0.35, 0.2, -TABLE_L / 2 + 0.7);
   defl.rotation.y = Math.PI / 4;
   tableGroup.add(defl);
 
-  // Petites lampes décoratives sur les côtés
+  // Lampes rollover illustrees le long des bords (texture partagee, materiaux individuels
+  // pour pouvoir animer l'opacite de chacune)
+  var matsLampes = [];
   for (var i = 0; i < 6; i++) {
-    var lampe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffcc55, emissive: 0xffaa22, emissiveIntensity: 1.5 }));
+    var ml = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, side: THREE.DoubleSide });
+    matsLampes.push(ml);
+    var lampe = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), ml);
+    lampe.rotation.x = -Math.PI / 2;
     var cote = (i % 2 === 0) ? -1 : 1;
-    lampe.position.set(cote * (TABLE_W / 2 - 0.15), 0.35, -TABLE_L / 2 + 1.2 + i * 1.5);
+    lampe.position.set(cote * (TABLE_W / 2 - 0.55), 0.02, -TABLE_L / 2 + 1.4 + i * 1.4);
     tableGroup.add(lampe);
     lumieres.push(lampe);
   }
+  chargeurTex.load('assets/sprites/lampe.png', function (t) {
+    t.anisotropy = 8; t.encoding = THREE.sRGBEncoding;
+    matsLampes.forEach(function (m) { m.map = t; m.needsUpdate = true; });
+  });
+
+  // Lanceur a ressort illustre, dresse dans le couloir
+  plungerMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 2.2), matSprite('assets/sprites/plunger.png'));
+  plungerBaseY = 1.0;
+  plungerMesh.position.set(TABLE_W / 2 - 0.31, plungerBaseY, TABLE_L / 2 - 0.15);
+  tableGroup.add(plungerMesh);
+
+  // Cible etoile tournante au centre du plateau
+  etoileMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.85), matSprite('assets/sprites/etoile.png'));
+  etoileMesh.rotation.order = 'YXZ';
+  etoileMesh.rotation.x = -Math.PI / 2;
+  etoileMesh.position.set(0, 0.03, -1.3);
+  tableGroup.add(etoileMesh);
+
+  // Trou bonus en haut a gauche
+  var trou = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.65), matSprite('assets/sprites/trou.png'));
+  trou.rotation.x = -Math.PI / 2;
+  trou.position.set(trouPos.x, 0.025, trouPos.z);
+  tableGroup.add(trou);
+
+  // Trois cibles triangles au-dessus des bumpers (materiau partage, pas d'animation individuelle)
+  var matCible = matSprite('assets/sprites/cible.png');
+  [[-2.0, -4.4], [0, -4.75], [2.0, -4.4]].forEach(function (p) {
+    var c = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.4), matCible);
+    c.rotation.x = -Math.PI / 2;
+    c.position.set(p[0], 0.025, p[1]);
+    tableGroup.add(c);
+  });
 }
 
 function construireDecor() {
@@ -337,8 +385,26 @@ function construirePhysique() {
     b.addShape(new CANNON.Cylinder(0.42, 0.42, 0.6, 12));
     b.position.set(p[0], 0.3, p[1]);
     b.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), Math.PI / 2);
-    b.userData = { bumper: i };
+    b.userData = { bumper: i, points: 100 };
     world.addBody(b);
+  });
+
+  // Cible etoile centrale (250 pts)
+  var et = new CANNON.Body({ mass: 0, material: matBumper });
+  et.addShape(new CANNON.Cylinder(0.32, 0.32, 0.5, 10));
+  et.position.set(0, 0.25, -1.3);
+  et.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), Math.PI / 2);
+  et.userData = { points: 250, etoile: true };
+  world.addBody(et);
+
+  // Cibles triangles (200 pts)
+  [[-2.0, -4.4], [0, -4.75], [2.0, -4.4]].forEach(function (p) {
+    var c = new CANNON.Body({ mass: 0, material: matBumper });
+    c.addShape(new CANNON.Cylinder(0.2, 0.2, 0.5, 8));
+    c.position.set(p[0], 0.25, p[1]);
+    c.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), Math.PI / 2);
+    c.userData = { points: 200 };
+    world.addBody(c);
   });
 
   // Bille
@@ -349,8 +415,13 @@ function construirePhysique() {
   world.addBody(ballBody);
   ballBody.addEventListener('collide', function (e) {
     var autre = e.body;
-    if (autre.userData && autre.userData.bumper !== undefined) {
+    if (!autre.userData) return;
+    if (autre.userData.bumper !== undefined) {
       toucherBumper(autre, autre.userData.bumper);
+    } else if (autre.userData.points) {
+      score += autre.userData.points;
+      majHUD();
+      if (autre.userData.etoile && etoileMesh) etoileMesh.userData.boost = 8;
     }
   });
 
@@ -398,10 +469,10 @@ function toucherBumper(corps, idx) {
   ballBody.velocity.z += dir.z * 5.5;
   score += 100;
   majHUD();
-  // Flash visuel
-  var dome = bumperMeshes[idx].userData.dome;
-  dome.material.emissiveIntensity = 3.0;
-  setTimeout(function () { dome.material.emissiveIntensity = 0.8; }, 120);
+  // Flash visuel : le bumper gonfle brievement
+  var g = bumperMeshes[idx];
+  g.scale.setScalar(1.25);
+  setTimeout(function () { g.scale.setScalar(1.0); }, 110);
 }
 
 // ============================================================
@@ -499,10 +570,34 @@ function animer() {
   synchroFlipperMesh(flipG, flipGMesh);
   synchroFlipperMesh(flipD, flipDMesh);
 
-  // Animation des lampes
+  // Lanceur qui se comprime pendant la charge
+  if (plungerMesh) {
+    plungerMesh.scale.y = 1 - chargeLanceur * 0.25;
+    plungerMesh.position.y = plungerBaseY - chargeLanceur * 0.27;
+  }
+
+  // Etoile qui tourne (plus vite quand touchee)
+  if (etoileMesh) {
+    var boost = etoileMesh.userData.boost || 0;
+    etoileMesh.rotation.y += dt * (0.8 + boost);
+    if (boost > 0) etoileMesh.userData.boost = Math.max(0, boost - dt * 6);
+  }
+
+  // Capture par le trou bonus : 500 pts et retour au lanceur
+  if (enJeu) {
+    var dx = ballBody.position.x - trouPos.x, dz = ballBody.position.z - trouPos.z;
+    if (dx * dx + dz * dz < 0.09) {
+      score += 500;
+      majHUD();
+      message('TROU BONUS +500 !', 1500);
+      placerBilleAuLanceur();
+    }
+  }
+
+  // Lampes qui scintillent
   var t = performance.now() * 0.003;
   for (var i = 0; i < lumieres.length; i++)
-    lumieres[i].material.emissiveIntensity = 1.2 + Math.sin(t + i) * 0.6;
+    lumieres[i].material.opacity = 0.55 + Math.sin(t + i * 1.3) * 0.45;
 
   renderer.render(scene, camera);
 }
@@ -520,10 +615,10 @@ function majFlipper(corps, cible, dt) {
 
 function synchroFlipperMesh(corps, mesh) {
   var a = corps.userData.angle;
-  mesh.rotation.set(0, a, 0);
-  mesh.position.set(corps.userData.pivotX, 0.14, corps.userData.pivotZ);
-  // Décaler le mesh pour que le pivot soit à l'extrémité (comme la forme physique)
-  var off = new THREE.Vector3(0.5, 0, 0).applyEuler(mesh.rotation);
+  mesh.rotation.set(-Math.PI / 2, a, 0);   // ordre YXZ : lacet puis a plat
+  mesh.position.set(corps.userData.pivotX, 0.06, corps.userData.pivotZ);
+  // Pivot a l'extremite : decale le sprite le long de sa direction
+  var off = new THREE.Vector3(Math.cos(a) * 0.55, 0, -Math.sin(a) * 0.55);
   mesh.position.x += off.x;
   mesh.position.z += off.z;
 }
