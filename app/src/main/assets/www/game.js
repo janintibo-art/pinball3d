@@ -11,7 +11,7 @@
 var TABLE_W = 6;          // largeur
 var TABLE_L = 11;         // longueur
 var TILT = 6.5 * Math.PI / 180;   // inclinaison de la table
-var BALL_R = 0.16;
+var BALL_R = 0.19;
 var GRAVITY = 9.82;
 
 var THEMES = [
@@ -43,7 +43,7 @@ function matSprite(fichier, opts) {
   });
   return m;
 }
-var plungerMesh, plungerBaseY, etoileMesh, trouPos = { x: -1.9, z: -4.2 };
+var plungerMesh, plungerBaseY, etoileMesh, haloMesh, trouPos = { x: -1.9, z: -4.2 };
 
 function cadrerCamera() {
   // Recule la caméra en fonction du format de l'écran pour voir toute la table
@@ -76,7 +76,7 @@ function init() {
   cadrerCamera();
 
   // Lumières
-  var amb = new THREE.AmbientLight(0x404060, 1.2);
+  var amb = new THREE.AmbientLight(0x555577, 1.5);
   scene.add(amb);
   var dir = new THREE.DirectionalLight(0xfff2d0, 1.4);
   dir.position.set(3, 12, 6);
@@ -143,7 +143,7 @@ function construireTableVisuelle() {
   tableGroup.add(plateau);
 
   // Bords en bois
-  var bois = new THREE.MeshStandardMaterial({ color: 0x241812, roughness: 0.75, metalness: 0.15 });
+  var bois = new THREE.MeshStandardMaterial({ color: 0x181225, roughness: 0.45, metalness: 0.6 });
   var h = 0.5, ep = 0.25;
   [[-TABLE_W / 2 - ep / 2, 0, TABLE_L], [TABLE_W / 2 + ep / 2, 0, TABLE_L]].forEach(function (p) {
     var m = new THREE.Mesh(new THREE.BoxGeometry(ep, h, TABLE_L + ep * 2), bois);
@@ -156,11 +156,29 @@ function construireTableVisuelle() {
   haut.castShadow = true;
   tableGroup.add(haut);
 
-  // Bille chromée
-  var chrome = new THREE.MeshStandardMaterial({ color: 0xd8d8e0, roughness: 0.08, metalness: 1.0 });
+  // Bille argentee lumineuse, avec sa propre lumiere et un halo au sol
+  var chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.85,
+                                                emissive: 0x99aaff, emissiveIntensity: 0.4 });
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 24), chrome);
   ballMesh.castShadow = true;
   tableGroup.add(ballMesh);
+  var lumBille = new THREE.PointLight(0xaabbff, 0.9, 3.5);
+  ballMesh.add(lumBille);
+  // Halo : degrade radial genere en memoire (aucun fichier necessaire)
+  var cnv = document.createElement('canvas');
+  cnv.width = cnv.height = 128;
+  var ctx = cnv.getContext('2d');
+  var grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(170,190,255,0.85)');
+  grad.addColorStop(1, 'rgba(170,190,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  var texHalo = new THREE.CanvasTexture(cnv);
+  haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9),
+    new THREE.MeshBasicMaterial({ map: texHalo, transparent: true, depthWrite: false,
+                                  blending: THREE.AdditiveBlending }));
+  haloMesh.rotation.x = -Math.PI / 2;
+  tableGroup.add(haloMesh);
 
   // Flippers : sprites gauche et droit distincts, poses a plat sur la table
   var flipGeo = new THREE.PlaneGeometry(1.35, 0.5);
@@ -231,11 +249,11 @@ function construireTableVisuelle() {
   plungerMesh.position.set(TABLE_W / 2 - 0.31, plungerBaseY, TABLE_L / 2 - 0.15);
   tableGroup.add(plungerMesh);
 
-  // Cible etoile tournante au centre du plateau
-  etoileMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.85), matSprite('assets/sprites/etoile.png'));
+  // Grand soleil mecanique tournant au centre du plateau
+  etoileMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3), matSprite('assets/sprites/soleil.png'));
   etoileMesh.rotation.order = 'YXZ';
   etoileMesh.rotation.x = -Math.PI / 2;
-  etoileMesh.position.set(0, 0.03, -1.3);
+  etoileMesh.position.set(0, 0.035, -1.3);
   tableGroup.add(etoileMesh);
 
   // Trou bonus en haut a gauche
@@ -243,6 +261,17 @@ function construireTableVisuelle() {
   trou.rotation.x = -Math.PI / 2;
   trou.position.set(trouPos.x, 0.025, trouPos.z);
   tableGroup.add(trou);
+
+  // Tablier aile decoratif sous les flippers
+  var tablier = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.25), matSprite('assets/sprites/tablier.png'));
+  tablier.rotation.x = -Math.PI / 2;
+  tablier.position.set(0, 0.028, 4.75);
+  tableGroup.add(tablier);
+
+  // Rampe en U dressee devant le mur du fond
+  var rampe = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.2), matSprite('assets/sprites/rampe_u.png'));
+  rampe.position.set(-0.4, 1.05, -4.95);
+  tableGroup.add(rampe);
 
   // Trois cibles triangles au-dessus des bumpers (materiau partage, pas d'animation individuelle)
   var matCible = matSprite('assets/sprites/cible.png');
@@ -556,6 +585,11 @@ function animer() {
   // Synchroniser le rendu
   ballMesh.position.copy(ballBody.position);
   ballMesh.quaternion.copy(ballBody.quaternion);
+  if (haloMesh) {
+    haloMesh.position.set(ballBody.position.x, 0.015, ballBody.position.z);
+    var vx = ballBody.velocity.x, vz = ballBody.velocity.z;
+    haloMesh.material.opacity = 0.35 + Math.min(0.5, Math.sqrt(vx * vx + vz * vz) * 0.04);
+  }
   synchroFlipperMesh(flipG, flipGMesh, false);
   synchroFlipperMesh(flipD, flipDMesh, true);
 
