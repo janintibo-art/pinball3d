@@ -31,6 +31,16 @@ jobs:
           curl -L -o $LIBS/GLTFLoader.js https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js
           ls -la $LIBS
 
+      - name: Optimiser les assets (textures reduites, GLB lourd retire de l'APK)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          # Reduire les plateaux a 1024px de large max : moins de memoire GPU, APK plus leger
+          mogrify -resize '1024x1536>' -strip app/src/main/assets/www/assets/themes/*.png
+          # Le GLB de 49 Mo fait planter le WebView : on le sort de l'APK
+          # (il reste dans le depot ; une version "citadelle_light.glb" < 10 Mo sera chargee si presente)
+          rm -f app/src/main/assets/www/assets/model/citadelle.glb
+          du -sh app/src/main/assets/www/assets
+
       - name: Compilation de l'APK (debug)
         run: gradle assembleDebug --no-daemon
 

@@ -32,7 +32,7 @@ var score = 0, billes = 3, enJeu = false, pretALancer = true;
 var chargeLanceur = 0, lanceurAppuye = false;
 
 // ----- three.js -----
-var renderer, scene, camera, tableGroup, ballMesh, tableMat;
+var renderer, scene, camera, tableGroup, ballMesh, tableMat, backMat;
 var flipGMesh, flipDMesh, bumperMeshes = [], lumieres = [];
 
 // ----- cannon.js -----
@@ -54,7 +54,11 @@ init();
 function init() {
   var canvas = document.getElementById('c');
   renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  canvas.addEventListener('webglcontextlost', function (e) {
+    e.preventDefault();
+    setTimeout(function () { location.reload(); }, 400);
+  }, false);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -87,6 +91,7 @@ function init() {
   scene.add(tableGroup);
 
   construireTableVisuelle();
+  construireDecor();
   construirePhysique();
   chargerTheme(0);
   chargerCitadelle();
@@ -209,6 +214,31 @@ function construireTableVisuelle() {
   }
 }
 
+function construireDecor() {
+  // Fronton vertical derriere la table, comme le backglass d'un vrai flipper
+  backMat = new THREE.MeshBasicMaterial({ color: 0x223344 });
+  var fronton = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 4.6), backMat);
+  fronton.position.set(0, 2.6, -TABLE_L / 2 - 0.45);
+  scene.add(fronton);
+  var cadre = new THREE.Mesh(new THREE.BoxGeometry(7.0, 5.0, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0x33241a, roughness: 0.7 }));
+  cadre.position.set(0, 2.6, -TABLE_L / 2 - 0.58);
+  scene.add(cadre);
+
+  // Ciel etoile
+  var n = 400, pos = new Float32Array(n * 3);
+  for (var i = 0; i < n; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 60;
+    pos[i * 3 + 1] = Math.random() * 30 - 2;
+    pos[i * 3 + 2] = -8 - Math.random() * 30;
+  }
+  var geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  var etoiles = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xaaccff, size: 0.09, sizeAttenuation: true }));
+  scene.add(etoiles);
+}
+
 function chargerTheme(idx) {
   var t = THEMES[idx];
   // Teinte du thème en attendant la texture (et si elle échoue)
@@ -219,6 +249,11 @@ function chargerTheme(idx) {
     tableMat.map = tex;
     tableMat.color.setHex(0xffffff);
     tableMat.needsUpdate = true;
+    if (backMat) {
+      backMat.map = tex;
+      backMat.color.setHex(0xffffff);
+      backMat.needsUpdate = true;
+    }
   }, undefined, function () {
     message('Texture introuvable : ' + t.nom, 1800);
   });
@@ -230,9 +265,11 @@ function chargerTheme(idx) {
 }
 
 function chargerCitadelle() {
+  // Le GLB original (49 Mo) sature la memoire GPU du WebView et fait planter
+  // le rendu. On ne charge qu'une eventuelle version legere (< 10 Mo).
   if (!THREE.GLTFLoader) return;
   var loader = new THREE.GLTFLoader();
-  loader.load('assets/model/citadelle.glb', function (gltf) {
+  loader.load('assets/model/citadelle_light.glb', function (gltf) {
     var modele = gltf.scene;
     // Normaliser la taille et le placer derrière la table en décor
     var boite = new THREE.Box3().setFromObject(modele);
