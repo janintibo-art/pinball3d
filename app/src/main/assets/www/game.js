@@ -41,6 +41,14 @@ var flipGCible = 0, flipDCible = 0;   // angle visé (0 = repos, 1 = activé)
 
 var horloge, glbCharge = false;
 
+function cadrerCamera() {
+  // Recule la caméra en fonction du format de l'écran pour voir toute la table
+  var aspect = window.innerWidth / window.innerHeight;
+  var recul = aspect < 0.55 ? 13.5 : (aspect < 0.75 ? 12 : 10.5);
+  camera.position.set(0, recul * 0.95, recul * 0.62);
+  camera.lookAt(0, 0, 0.4);
+}
+
 init();
 
 function init() {
@@ -50,14 +58,14 @@ function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05060f);
   scene.fog = new THREE.Fog(0x05060f, 18, 40);
 
-  camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 9.5, 9.2);
-  camera.lookAt(0, 0, -1.2);
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+  cadrerCamera();
 
   // Lumières
   var amb = new THREE.AmbientLight(0x404060, 1.2);
@@ -87,14 +95,25 @@ function init() {
 
   // Entrées tactiles + clavier (pour test navigateur)
   ecouterEntrees();
-  document.getElementById('themeBtn').addEventListener('click', function () {
+  var btn = document.getElementById('themeBtn');
+  var dernierTheme = 0;
+  function themeSuivant() {
+    var maintenant = Date.now();
+    if (maintenant - dernierTheme < 350) return;   // anti double déclenchement touch+click
+    dernierTheme = maintenant;
     themeIndex = (themeIndex + 1) % THEMES.length;
     chargerTheme(themeIndex);
-  });
+  }
+  btn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+  btn.addEventListener('touchend', function (e) {
+    e.stopPropagation(); e.preventDefault(); themeSuivant();
+  }, { passive: false });
+  btn.addEventListener('click', themeSuivant);
   window.addEventListener('resize', function () {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    cadrerCamera();
   });
 
   document.getElementById('loading').style.display = 'none';
@@ -134,8 +153,9 @@ function construireTableVisuelle() {
   tableGroup.add(ballMesh);
 
   // Flippers
-  var flipMat = new THREE.MeshStandardMaterial({ color: 0xf0e8d8, roughness: 0.4, metalness: 0.3 });
-  var flipGeo = new THREE.BoxGeometry(1.15, 0.16, 0.28);
+  var flipMat = new THREE.MeshStandardMaterial({ color: 0xff4433, roughness: 0.35, metalness: 0.25,
+                                                  emissive: 0x551108, emissiveIntensity: 0.6 });
+  var flipGeo = new THREE.BoxGeometry(1.15, 0.2, 0.3);
   flipGMesh = new THREE.Mesh(flipGeo, flipMat); flipGMesh.castShadow = true;
   flipDMesh = new THREE.Mesh(flipGeo, flipMat); flipDMesh.castShadow = true;
   tableGroup.add(flipGMesh); tableGroup.add(flipDMesh);
@@ -163,6 +183,21 @@ function construireTableVisuelle() {
   murLanceur.position.set(TABLE_W / 2 - 0.62, 0.17, TABLE_L / 2 - 4.3 - 0.6);
   tableGroup.add(murLanceur);
 
+  // Guides inclinés au-dessus des flippers (visuel = physique)
+  var matGuide = new THREE.MeshStandardMaterial({ color: 0xffaa33, roughness: 0.4, metalness: 0.4,
+                                                  emissive: 0x442200, emissiveIntensity: 0.5 });
+  var guideG = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.12), matGuide);
+  guideG.position.set(-1.85, 0.15, 3.15); guideG.rotation.y = -0.5; guideG.castShadow = true;
+  tableGroup.add(guideG);
+  var guideD = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.12), matGuide);
+  guideD.position.set(1.85, 0.15, 3.15); guideD.rotation.y = 0.5; guideD.castShadow = true;
+  tableGroup.add(guideD);
+  // Déflecteur en haut du couloir de lancement
+  var defl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 1.4), bois);
+  defl.position.set(TABLE_W / 2 - 0.35, 0.2, -TABLE_L / 2 + 0.7);
+  defl.rotation.y = Math.PI / 4;
+  tableGroup.add(defl);
+
   // Petites lampes décoratives sur les côtés
   for (var i = 0; i < 6; i++) {
     var lampe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8),
@@ -176,10 +211,16 @@ function construireTableVisuelle() {
 
 function chargerTheme(idx) {
   var t = THEMES[idx];
+  // Teinte du thème en attendant la texture (et si elle échoue)
+  tableMat.color.setHex(t.couleur);
   new THREE.TextureLoader().load(t.fichier, function (tex) {
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
+    tex.encoding = THREE.sRGBEncoding;
     tableMat.map = tex;
+    tableMat.color.setHex(0xffffff);
     tableMat.needsUpdate = true;
+  }, undefined, function () {
+    message('Texture introuvable : ' + t.nom, 1800);
   });
   bumperMeshes.forEach(function (b) {
     b.userData.dome.material.color.setHex(t.couleur);
@@ -250,7 +291,7 @@ function construirePhysique() {
   // Couloirs inclinés au-dessus des flippers (guides)
   var gG = ajouterBoite(-1.85, 0.15, 3.15, 1.6, 0.3, 0.12, matTable);
   gG.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), -0.5);
-  var gD = ajouterBoite(1.25, 0.15, 3.15, 1.6, 0.3, 0.12, matTable);
+  var gD = ajouterBoite(1.85, 0.15, 3.15, 1.6, 0.3, 0.12, matTable);
   gD.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), 0.5);
 
   // Bumpers physiques
@@ -345,12 +386,18 @@ function ecouterEntrees() {
     if (x === undefined || x < window.innerWidth / 2) flipGCible = 0;
     if (x === undefined || x >= window.innerWidth / 2) flipDCible = 0;
   }
+  function surBouton(e) {
+    var t = e.target;
+    return t && (t.id === 'themeBtn' || (t.closest && t.closest('#themeBtn')));
+  }
   window.addEventListener('touchstart', function (e) {
+    if (surBouton(e)) return;
     for (var i = 0; i < e.changedTouches.length; i++)
       debut(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
     e.preventDefault();
   }, { passive: false });
   window.addEventListener('touchend', function (e) {
+    if (surBouton(e)) return;
     for (var i = 0; i < e.changedTouches.length; i++)
       fin(e.changedTouches[i].clientX);
     e.preventDefault();
